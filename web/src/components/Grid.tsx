@@ -1,8 +1,104 @@
 import { useCallback } from "react";
 import { colLabel, cellId, parseCellRef } from "../lib/cell-refs";
+import { measureText, spillBox, TEXT_LINE_PX, TEXT_PAD_Y, type SpillBox } from "../lib/text-layout";
+import type { CellFormat, TextFit } from "../types";
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
 
 const isError = (val: string) => val.startsWith("#");
+
+function cellLabel(
+  s: SpreadsheetState,
+  col: number,
+  row: number,
+  colWidth: number,
+  display: string,
+  fmt: CellFormat | undefined,
+  bold: boolean,
+  italic: boolean,
+): { align: "left" | "center" | "right"; textFit: TextFit; text: string; spill: SpillBox | null } {
+  const isNum = !isNaN(parseFloat(display)) && display !== "" && !isError(display);
+  const align = fmt?.align ?? (isNum ? "right" : "left");
+  const textFit: TextFit = fmt?.textFit === "overflow" || fmt?.textFit === "wrap" ? fmt.textFit : "clip";
+  const text = s.formatDisplay(display, fmt?.numFmt);
+  const spill = textFit === "overflow" && text
+    ? spillBox({
+        align,
+        col,
+        colCount: s.sheet.colCount,
+        cellWidth: colWidth,
+        textWidth: measureText(text, bold, italic),
+        colWidth: s.getColWidth,
+        isEmpty: (c) => (s.displayValues[cellId(c, row)] ?? "") === "",
+      })
+    : null;
+  return { align, textFit, text, spill };
+}
+
+function CellText({
+  text, align, textFit, spill, bold, italic, error, color, rowHeight,
+}: {
+  text: string;
+  align: "left" | "center" | "right";
+  textFit: TextFit;
+  spill: SpillBox | null;
+  bold: boolean;
+  italic: boolean;
+  error: boolean;
+  color: string;
+  rowHeight: number;
+}) {
+  if (!text) return null;
+  const fontWeight = bold ? 700 : error ? 600 : 400;
+  const fontStyle = italic ? "italic" as const : undefined;
+  if (textFit === "wrap") {
+    return (
+      <div style={{
+        padding: `${TEXT_PAD_Y}px 4px`,
+        height: "100%",
+        fontSize: "0.8125rem",
+        lineHeight: `${TEXT_LINE_PX}px`,
+        whiteSpace: "pre-wrap",
+        overflowWrap: "break-word",
+        overflow: "hidden",
+        color, textAlign: align, fontWeight, fontStyle,
+      }}>{text}</div>
+    );
+  }
+  if (textFit === "overflow") {
+    // A nowrap line wider than its box keeps the start in Chromium even with
+    // text-align: right. A flex line aligns the glyphs and clips the other end.
+    const justify = align === "right" ? "flex-end" : align === "center" ? "center" : "flex-start";
+    return (
+      <div style={{
+        position: spill ? "absolute" : "relative",
+        top: 0,
+        left: spill ? spill.left : 0,
+        width: spill ? spill.width : "100%",
+        height: rowHeight,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: justify,
+        overflow: "hidden",
+        padding: "0 4px",
+        fontSize: "0.8125rem",
+        color, fontWeight, fontStyle,
+      }}>
+        <span style={{ whiteSpace: "nowrap" }}>{text}</span>
+      </div>
+    );
+  }
+  return (
+    <div style={{
+      padding: "0 4px",
+      fontSize: "0.8125rem",
+      lineHeight: `${rowHeight}px`,
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+      color, textAlign: align, fontWeight, fontStyle,
+    }}>{text}</div>
+  );
+}
 
 export function Grid({ s }: { s: SpreadsheetState }) {
   const totalW = s.HEADER_WIDTH + Array.from({ length: s.sheet.colCount }, (_, c) => s.getColWidth(c)).reduce((a, b) => a + b, 0);
@@ -194,13 +290,15 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                 const display = s.displayValues[id] ?? "";
                 const fmt = s.sheet.formats[id];
                 const cond = s.evalConditional(id, display);
-                const isNum = !isNaN(parseFloat(display)) && display !== "" && !isError(display);
                 const isFindMatch = findSet.has(id);
                 const isCurrentMatch = id === currentMatch;
                 const isFillPreview = fillPreview.has(id);
                 const isAnchor = id === anchorCell;
                 const zebraColor = r % 2 === 1 ? "var(--color-zebra)" : undefined;
                 const w = s.getColWidth(c);
+                const rowH = s.getRowHeight(r);
+                const strong = !!(cond?.bold || fmt?.bold);
+                const label = cellLabel(s, c, r, w, display, fmt, strong, !!fmt?.italic);
 
                 return (
                   <div
@@ -213,7 +311,7 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                       s.setContextMenu({ x: e.clientX, y: e.clientY, cellId: id });
                     }}
                     style={{
-                      width: w, flexShrink: 0, position: "relative",
+                      width: w, minWidth: w, maxWidth: w, flexShrink: 0, position: "relative",
                       borderBottom: "1px solid var(--color-line)",
                       borderRight: "1px solid var(--color-line)",
                       outline: isSelected ? "2px solid var(--color-accent)" : isPointed ? "2px solid #5b8cd6" : "none",
@@ -224,7 +322,7 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                         : isPointed && !isSelected ? "rgba(91,140,214,0.12)"
                         : inRange && !isSelected ? "rgba(192,133,82,0.10)"
                         : cond?.bg ?? fmt?.bg ?? zebraColor,
-                      zIndex: isSelected || isPointed || isAnchor ? 2 : 0,
+                      zIndex: label.spill ? 3 : isSelected || isPointed || isAnchor ? 2 : 0,
                       cursor: "cell",
                     }}
                   >
@@ -241,16 +339,17 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                         }}
                       />
                     ) : (
-                      <div style={{
-                        padding: "0 4px", fontSize: "0.8125rem", lineHeight: `${s.getRowHeight(r)}px`,
-                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                        color: isError(display) ? "#d94040" : cond?.color ?? fmt?.color ?? "var(--color-ink)",
-                        textAlign: fmt?.align ?? (isNum ? "right" : "left"),
-                        fontWeight: cond?.bold || fmt?.bold ? 700 : isError(display) ? 600 : 400,
-                        fontStyle: fmt?.italic ? "italic" : undefined,
-                      }}>
-                        {s.formatDisplay(display, fmt?.numFmt)}
-                      </div>
+                      <CellText
+                        text={label.text}
+                        align={label.align}
+                        textFit={label.textFit}
+                        spill={label.spill}
+                        bold={strong}
+                        italic={!!fmt?.italic}
+                        error={isError(display)}
+                        color={isError(display) ? "#d94040" : cond?.color ?? fmt?.color ?? "var(--color-ink)"}
+                        rowHeight={rowH}
+                      />
                     )}
                     {isAnchor && !isEditing && (
                       <div
@@ -303,8 +402,10 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                 const display = s.displayValues[id] ?? "";
                 const fmt = s.sheet.formats[id];
                 const cond = s.evalConditional(id, display);
-                const isNum = !isNaN(parseFloat(display)) && display !== "" && !isError(display);
                 const w = s.getColWidth(c);
+                const rowH = s.getRowHeight(r);
+                const strong = !!(cond?.bold || fmt?.bold);
+                const label = cellLabel(s, c, r, w, display, fmt, strong, !!fmt?.italic);
 
                 return (
                   <div
@@ -317,7 +418,7 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                       s.setContextMenu({ x: e.clientX, y: e.clientY, cellId: id });
                     }}
                     style={{
-                      width: w, flexShrink: 0, position: "relative",
+                      width: w, minWidth: w, maxWidth: w, flexShrink: 0, position: "relative",
                       borderBottom: "2px solid var(--color-accent)",
                       borderRight: "1px solid var(--color-line)",
                       outline: isSelected ? "2px solid var(--color-accent)" : isPointed ? "2px solid #5b8cd6" : "none",
@@ -325,19 +426,21 @@ export function Grid({ s }: { s: SpreadsheetState }) {
                       background: isPointed && !isSelected ? "rgba(91,140,214,0.12)"
                         : inRange && !isSelected ? "rgba(192,133,82,0.10)"
                         : cond?.bg ?? fmt?.bg ?? "var(--color-paper)",
+                      zIndex: label.spill ? 3 : isSelected || isPointed ? 2 : 0,
                       cursor: "cell",
                     }}
                   >
-                    <div style={{
-                      padding: "0 4px", fontSize: "0.8125rem", lineHeight: `${s.getRowHeight(r)}px`,
-                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                      color: isError(display) ? "#d94040" : cond?.color ?? fmt?.color ?? "var(--color-ink)",
-                      textAlign: fmt?.align ?? (isNum ? "right" : "left"),
-                      fontWeight: cond?.bold || fmt?.bold ? 700 : isError(display) ? 600 : 400,
-                      fontStyle: fmt?.italic ? "italic" : undefined,
-                    }}>
-                      {s.formatDisplay(display, fmt?.numFmt)}
-                    </div>
+                    <CellText
+                      text={label.text}
+                      align={label.align}
+                      textFit={label.textFit}
+                      spill={label.spill}
+                      bold={strong}
+                      italic={!!fmt?.italic}
+                      error={isError(display)}
+                      color={isError(display) ? "#d94040" : cond?.color ?? fmt?.color ?? "var(--color-ink)"}
+                      rowHeight={rowH}
+                    />
                   </div>
                 );
               })}

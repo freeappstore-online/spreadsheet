@@ -7,6 +7,7 @@ import { parseCsvLine } from "../lib/csv";
 import { isRefPosition, buildRefString, splice } from "../lib/point-mode";
 import { makeSheet, loadWorkbook, saveWorkbook } from "../lib/persistence";
 import { rowAt, rowOffsets, setSize, shiftSizes } from "../lib/sizes";
+import { autoWrapRowHeights, measureText } from "../lib/text-layout";
 import { checkSheetName, clearCells, findSheetIndex, readRange, rectToA1, usedRange, writeCells } from "../lib/ai-tools";
 
 export function useSpreadsheet() {
@@ -37,6 +38,7 @@ export function useSpreadsheet() {
   const [frozenRows, setFrozenRows] = useState(0);
   const [autoFillTarget, setAutoFillTarget] = useState<string | null>(null);
   const [condFormatDialog, setCondFormatDialog] = useState(false);
+  const [fontTick, setFontTick] = useState(0);
 
   const editInputRef = useRef<HTMLInputElement>(null);
   const formulaBarRef = useRef<HTMLInputElement>(null);
@@ -68,6 +70,15 @@ export function useSpreadsheet() {
 
   // Auto-focus grid on mount
   useEffect(() => { gridRef.current?.focus(); }, []);
+
+  // Remeasure wrapped rows once Manrope has loaded. The first measure uses the fallback font.
+  useEffect(() => {
+    const fonts = document.fonts;
+    if (!fonts?.ready) return;
+    let live = true;
+    void fonts.ready.then(() => { if (live) setFontTick((n) => n + 1); });
+    return () => { live = false; };
+  }, []);
 
   // Close popups on Escape or outside click
   useEffect(() => {
@@ -688,7 +699,7 @@ export function useSpreadsheet() {
       for (const id of ids) {
         const existing = formats[id] ?? {};
         const merged = { ...existing, ...update };
-        const isEmpty = !merged.bold && !merged.italic && !merged.align && !merged.bg && !merged.color;
+        const isEmpty = !merged.bold && !merged.italic && !merged.align && !merged.bg && !merged.color && !merged.numFmt && !merged.textFit;
         if (isEmpty) delete formats[id];
         else formats[id] = merged;
       }
@@ -1039,11 +1050,56 @@ export function useSpreadsheet() {
     };
   }, [aiEditCells, commitWorkbook]);
 
+  // ── Number formatting ────────────────────────────────────────────────
+
+  const formatDisplay = useCallback((val: string, numFmt?: CellFormat["numFmt"]): string => {
+    if (!val || val.startsWith("#")) return val;
+    const num = parseFloat(val);
+    if (isNaN(num)) return val;
+
+    if (numFmt === "currency") {
+      return num.toLocaleString("en-US", { style: "currency", currency: "USD" });
+    }
+    if (numFmt === "percent") {
+      return (num * 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
+    }
+    if (numFmt === "decimal2") {
+      return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    // Auto formatting (only if val is exactly a number string)
+    if (val !== String(num)) return val;
+    if (Number.isInteger(num) && Math.abs(num) >= 1000) {
+      return num.toLocaleString("en-US");
+    }
+    if (!Number.isInteger(num)) {
+      return num.toLocaleString("en-US", { maximumFractionDigits: 10 });
+    }
+    return val;
+  }, []);
+
   // ── Column / row resize (saved per sheet) ────────────────────────
 
   const getColWidth = useCallback((c: number) => sheet.colWidths?.[c] ?? COL_WIDTH, [sheet.colWidths]);
-  const getRowHeight = useCallback((r: number) => sheet.rowHeights?.[r] ?? ROW_HEIGHT, [sheet.rowHeights]);
-  const offsets = useMemo(() => rowOffsets(sheet.rowHeights, sheet.rowCount, ROW_HEIGHT), [sheet.rowHeights, sheet.rowCount]);
+
+  // Wrapped text grows the row. A hand-set row height (sheet.rowHeights) wins.
+  const autoRowHeights = useMemo(
+    () => autoWrapRowHeights({
+      formats: sheet.formats,
+      textOf: (id) => formatDisplay(displayValues[id] ?? "", sheet.formats[id]?.numFmt),
+      posOf: parseCellRef,
+      colWidth: (c) => sheet.colWidths?.[c] ?? COL_WIDTH,
+      measure: measureText,
+      minHeight: ROW_HEIGHT,
+    }),
+    [sheet.formats, sheet.colWidths, displayValues, formatDisplay, fontTick],
+  );
+  const rowHeights = useMemo(
+    () => ({ ...autoRowHeights, ...sheet.rowHeights }),
+    [autoRowHeights, sheet.rowHeights],
+  );
+  const getRowHeight = useCallback((r: number) => rowHeights[r] ?? ROW_HEIGHT, [rowHeights]);
+  const offsets = useMemo(() => rowOffsets(rowHeights, sheet.rowCount, ROW_HEIGHT), [rowHeights, sheet.rowCount]);
   /** Top of row `r` inside the grid, below the column header. */
   const rowTop = useCallback((r: number) => ROW_HEIGHT + offsets[r]!, [offsets]);
   /** The row at grid position `y` (including the column header). */
@@ -1154,34 +1210,6 @@ export function useSpreadsheet() {
     };
     input.click();
   }, [pushUndo, setSheet]);
-
-  // ── Number formatting ────────────────────────────────────────────────
-
-  const formatDisplay = useCallback((val: string, numFmt?: CellFormat["numFmt"]): string => {
-    if (!val || val.startsWith("#")) return val;
-    const num = parseFloat(val);
-    if (isNaN(num)) return val;
-
-    if (numFmt === "currency") {
-      return num.toLocaleString("en-US", { style: "currency", currency: "USD" });
-    }
-    if (numFmt === "percent") {
-      return (num * 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
-    }
-    if (numFmt === "decimal2") {
-      return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
-    // Auto formatting (only if val is exactly a number string)
-    if (val !== String(num)) return val;
-    if (Number.isInteger(num) && Math.abs(num) >= 1000) {
-      return num.toLocaleString("en-US");
-    }
-    if (!Number.isInteger(num)) {
-      return num.toLocaleString("en-US", { maximumFractionDigits: 10 });
-    }
-    return val;
-  }, []);
 
   // ── Virtualization ───────────────────────────────────────────────────
 

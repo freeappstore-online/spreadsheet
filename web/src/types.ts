@@ -1,3 +1,6 @@
+/** clip ellipsizes one line (the default); overflow draws across empty cells; wrap breaks onto extra lines. */
+export type TextFit = "clip" | "overflow" | "wrap";
+
 export interface CellFormat {
   bold?: boolean;
   italic?: boolean;
@@ -5,6 +8,7 @@ export interface CellFormat {
   bg?: string;
   color?: string;
   numFmt?: "currency" | "percent" | "decimal2";
+  textFit?: TextFit;
 }
 
 export type CondRuleType = "greater" | "less" | "equal" | "contains" | "between";

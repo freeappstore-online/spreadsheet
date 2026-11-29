@@ -1,6 +1,79 @@
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
+import type { TextFit } from "../types";
+
+function IconButton({ title, active, onClick, children }: {
+  title: string;
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      style={{
+        width: "1.75rem", height: "1.75rem",
+        border: active ? "1px solid var(--color-accent)" : "1px solid var(--color-line)",
+        borderRadius: "0.25rem",
+        background: active ? "rgba(192,133,82,0.12)" : "transparent",
+        color: active ? "var(--color-accent)" : "var(--color-muted)",
+        cursor: "pointer", padding: 0,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Bars({ widths, anchor }: { widths: number[]; anchor: "left" | "center" | "right" }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      {widths.map((w, i) => {
+        const x = anchor === "left" ? 2 : anchor === "right" ? 14 - w : (16 - w) / 2;
+        return <rect key={i} x={x} y={3 + i * 4.2} width={w} height="1.7" rx="0.4" fill="currentColor" />;
+      })}
+    </svg>
+  );
+}
+
+function ClipIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.4" y="2.6" width="13.2" height="10.8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="3.2" y="7.15" width="5" height="1.7" rx="0.4" fill="currentColor" />
+      <circle cx="10" cy="8" r="0.7" fill="currentColor" />
+      <circle cx="12.1" cy="8" r="0.7" fill="currentColor" />
+    </svg>
+  );
+}
+
+function OverlapIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.3" y="2.8" width="6.4" height="10.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M3 8h8.4M9.6 5.7 12.8 8 9.6 10.3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function WrapIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2 4h12M2 8h8.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10.2 8H8.4c-1.6 0-2.4.9-2.4 2.2V11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7.6 9.4 6 11.1 7.6 12.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
+  const align = s.sheet.formats[s.selectedCell]?.align;
+  const textFit: TextFit = s.sheet.formats[s.selectedCell]?.textFit ?? "clip";
   return (
     <div
       style={{
@@ -34,25 +107,25 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
         </button>
       ))}
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
-      {(["left", "center", "right"] as const).map((a) => (
-        <button
-          key={a}
-          title={`Align ${a}`}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => s.applyFormat({ align: s.sheet.formats[s.selectedCell]?.align === a ? undefined : a })}
-          style={{
-            width: "1.75rem", height: "1.75rem",
-            border: s.sheet.formats[s.selectedCell]?.align === a ? "1px solid var(--color-accent)" : "1px solid var(--color-line)",
-            borderRadius: "0.25rem",
-            background: s.sheet.formats[s.selectedCell]?.align === a ? "rgba(192,133,82,0.12)" : "transparent",
-            color: s.sheet.formats[s.selectedCell]?.align === a ? "var(--color-accent)" : "var(--color-muted)",
-            cursor: "pointer", fontSize: "0.6875rem", fontWeight: 600,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}
-        >
-          {a === "left" ? "⯷" : a === "center" ? "⯶" : "⯸"}
-        </button>
-      ))}
+      <IconButton title="Align left" active={align === "left"} onClick={() => s.applyFormat({ align: align === "left" ? undefined : "left" })}>
+        <Bars widths={[12, 7, 9]} anchor="left" />
+      </IconButton>
+      <IconButton title="Align center" active={align === "center"} onClick={() => s.applyFormat({ align: align === "center" ? undefined : "center" })}>
+        <Bars widths={[12, 7, 9]} anchor="center" />
+      </IconButton>
+      <IconButton title="Align right" active={align === "right"} onClick={() => s.applyFormat({ align: align === "right" ? undefined : "right" })}>
+        <Bars widths={[12, 7, 9]} anchor="right" />
+      </IconButton>
+      <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
+      <IconButton title="Clip text" active={textFit === "clip"} onClick={() => s.applyFormat({ textFit: undefined })}>
+        <ClipIcon />
+      </IconButton>
+      <IconButton title="Overlap empty cells" active={textFit === "overflow"} onClick={() => s.applyFormat({ textFit: textFit === "overflow" ? undefined : "overflow" })}>
+        <OverlapIcon />
+      </IconButton>
+      <IconButton title="Wrap text" active={textFit === "wrap"} onClick={() => s.applyFormat({ textFit: textFit === "wrap" ? undefined : "wrap" })}>
+        <WrapIcon />
+      </IconButton>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
       {/* Background color */}
       <div style={{ position: "relative" }}>
