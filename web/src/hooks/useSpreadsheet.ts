@@ -4,6 +4,7 @@ import { DEFAULT_COLS, DEFAULT_ROWS, MAX_UNDO, COL_WIDTH, ROW_HEIGHT, HEADER_WID
 import { cellId, parseCellRef, clamp, expandRange } from "../lib/cell-refs";
 import { computeDisplay } from "../lib/formula-engine";
 import { parseCsvLine } from "../lib/csv";
+import { buildClip, clipHtml, pasteInto, readPaste, type CellClip } from "../lib/clipboard";
 import { isRefPosition, buildRefString, splice } from "../lib/point-mode";
 import { makeSheet, loadWorkbook, saveWorkbook } from "../lib/persistence";
 import { rowAt, rowOffsets, setSize, shiftSizes } from "../lib/sizes";
@@ -28,7 +29,6 @@ export function useSpreadsheet() {
   const [formulaBarValue, setFormulaBarValue] = useState("");
   const [formulaBarFocused, setFormulaBarFocused] = useState(false);
   const [pointMode, setPointMode] = useState<PointMode | null>(null);
-  const [clipboard, setClipboard] = useState<{ type: "copy" | "cut"; ids: string[]; values: Record<string, string> } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; cellId: string; type?: "cell" | "col" | "row" } | null>(null);
   const [findBar, setFindBar] = useState<{ open: boolean; query: string; replace: string; showReplace: boolean }>({ open: false, query: "", replace: "", showReplace: false });
   const [showHelp, setShowHelp] = useState(false);
@@ -47,6 +47,17 @@ export function useSpreadsheet() {
   const pendingCursorPos = useRef<number | null>(null);
   const undoStackRef = useRef<{ cells: Record<string, string>; formats: Record<string, CellFormat> }[]>([]);
   const redoStackRef = useRef<{ cells: Record<string, string>; formats: Record<string, CellFormat> }[]>([]);
+  const clipRef = useRef<CellClip | null>(null);
+  const consumedCutId = useRef<string | null>(null);
+  const liveRef = useRef<{
+    sheet: Sheet;
+    selectedCell: string;
+    selectionRange: { minC: number; maxC: number; minR: number; maxR: number } | null;
+    editingCell: string | null;
+    displayValues: Record<string, string>;
+    formatDisplay: (val: string, numFmt?: CellFormat["numFmt"]) => string;
+    pushUndo: () => void;
+  } | null>(null);
 
   // ── Persistence ─────────────────────────────────────────────────────
 
@@ -384,47 +395,6 @@ export function useSpreadsheet() {
     }
     if (meta && e.key === "/") { e.preventDefault(); setShowHelp((p) => !p); return; }
 
-    if (meta && e.key === "c") {
-      e.preventDefault();
-      const ids = selectionRange ? [...selectionRange.cells] : [selectedCell];
-      const vals: Record<string, string> = {};
-      for (const id of ids) { const v = sheet.cells[id]; if (v) vals[id] = v; }
-      setClipboard({ type: "copy", ids, values: vals });
-      return;
-    }
-    if (meta && e.key === "x") {
-      e.preventDefault();
-      const ids = selectionRange ? [...selectionRange.cells] : [selectedCell];
-      const vals: Record<string, string> = {};
-      for (const id of ids) { const v = sheet.cells[id]; if (v) vals[id] = v; }
-      setClipboard({ type: "cut", ids, values: vals });
-      return;
-    }
-    if (meta && e.key === "v" && clipboard) {
-      e.preventDefault();
-      const target = parseCellRef(selectedCell);
-      const first = parseCellRef(clipboard.ids[0] ?? "A1");
-      if (target && first) {
-        pushUndo();
-        const dC = target.col - first.col, dR = target.row - first.row;
-        setSheet((prev) => {
-          const next = { ...prev, cells: { ...prev.cells } };
-          for (const [srcId, val] of Object.entries(clipboard.values)) {
-            const src = parseCellRef(srcId);
-            if (src) {
-              const destId = cellId(src.col + dC, src.row + dR);
-              next.cells[destId] = val;
-            }
-          }
-          if (clipboard.type === "cut") {
-            for (const id of clipboard.ids) delete next.cells[id];
-          }
-          return next;
-        });
-        if (clipboard.type === "cut") setClipboard(null);
-      }
-      return;
-    }
     if (meta && e.key === "a") {
       e.preventDefault();
       setSelectionEnd(cellId(sheet.colCount - 1, sheet.rowCount - 1));
@@ -461,7 +431,7 @@ export function useSpreadsheet() {
           startEditing(selectedCell, e.key);
         }
     }
-  }, [selectedCell, selectionRange, sheet, clipboard, move, extendSelection, startEditing, pushUndo, undo, redo, setSheet]);
+  }, [selectedCell, selectionRange, sheet, move, extendSelection, startEditing, pushUndo, undo, redo, setSheet]);
 
   // ── Keyboard: inline cell input ─────────────────────────────────────
 
@@ -1277,6 +1247,90 @@ export function useSpreadsheet() {
     setEditValue(value);
   }, [pointMode]);
 
+  liveRef.current = { sheet, selectedCell, selectionRange, editingCell, displayValues, formatDisplay, pushUndo };
+
+  useEffect(() => {
+    const ownsGrid = (event: Event) => {
+      const grid = gridRef.current;
+      const live = liveRef.current;
+      if (!grid || !live || live.editingCell) return false;
+      const target = event.target;
+      if (!(target instanceof Node) || !grid.contains(target)) return false;
+      if (target instanceof Element && target.closest("input, textarea, select")) return false;
+      return true;
+    };
+
+    const boundsOf = () => {
+      const live = liveRef.current;
+      if (!live) return null;
+      if (live.selectionRange) {
+        const { minC, maxC, minR, maxR } = live.selectionRange;
+        return { minC, maxC, minR, maxR };
+      }
+      const pos = parseCellRef(live.selectedCell);
+      if (!pos) return null;
+      return { minC: pos.col, maxC: pos.col, minR: pos.row, maxR: pos.row };
+    };
+
+    const writeClip = (event: ClipboardEvent, type: "copy" | "cut") => {
+      if (!ownsGrid(event) || !event.clipboardData) return;
+      const bounds = boundsOf();
+      const live = liveRef.current;
+      if (!bounds || !live) return;
+      const clip = buildClip(
+        type,
+        bounds,
+        (c, r) => live.sheet.cells[cellId(c, r)] ?? "",
+        (c, r) => {
+          const id = cellId(c, r);
+          return live.formatDisplay(live.displayValues[id] ?? "", live.sheet.formats[id]?.numFmt);
+        },
+        (c, r) => live.sheet.formats[cellId(c, r)],
+      );
+      clipRef.current = clip;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", clip.plain);
+      event.clipboardData.setData("text/html", clipHtml(clip));
+    };
+
+    const onPaste = (event: ClipboardEvent) => {
+      if (!ownsGrid(event) || !event.clipboardData) return;
+      const live = liveRef.current;
+      if (!live) return;
+      const origin = parseCellRef(live.selectedCell);
+      if (!origin) return;
+      const { clip, values } = readPaste(
+        event.clipboardData.getData("text/html"),
+        event.clipboardData.getData("text/plain"),
+        clipRef.current,
+      );
+      if (values.length === 0 || values.every((row) => row.length === 0)) return;
+      event.preventDefault();
+      const type = clip?.type === "cut" && clip.id !== consumedCutId.current ? "cut" : "copy";
+      if (clip?.type === "cut") consumedCutId.current = clip.id;
+      live.pushUndo();
+      setSheet((prev) => ({
+        ...prev,
+        ...pasteInto(prev, origin, { type, sources: clip?.sources ?? [], values, formats: clip ? clip.formats : null }),
+      }));
+      const rows = values.length;
+      const cols = values.reduce((n, row) => Math.max(n, row.length), 0);
+      setSelectionEnd(rows > 1 || cols > 1 ? cellId(origin.col + cols - 1, origin.row + rows - 1) : null);
+      setFormulaBarValue(values[0]?.[0] ?? "");
+    };
+
+    const onCopy = (event: ClipboardEvent) => writeClip(event, "copy");
+    const onCut = (event: ClipboardEvent) => writeClip(event, "cut");
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [setSheet]);
+
   return {
     // State
     workbook,
@@ -1293,7 +1347,6 @@ export function useSpreadsheet() {
     colorPicker,
     findMatches,
     findIndex,
-    clipboard,
     frozenRows,
     autoFillTarget,
     setAutoFillTarget,

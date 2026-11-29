@@ -47,7 +47,7 @@ export function HelpDialog({ s }: { s: SpreadsheetState }) {
             ["Ctrl+I", "Italic"],
           ]],
           ["Tools", [
-            ["Ctrl+C / X / V", "Copy / Cut / Paste"],
+            ["Ctrl+C / X / V", "Copy / Cut / Paste, including other apps"],
             ["Ctrl+Z", "Undo"],
             ["Ctrl+Shift+Z / Ctrl+Y", "Redo"],
             ["Ctrl+F", "Find"],
