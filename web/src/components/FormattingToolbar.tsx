@@ -1,6 +1,27 @@
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
 import type { TextFit } from "../types";
 
+function placeTip(host: HTMLSpanElement) {
+  const tip = host.querySelector<HTMLElement>("[role=tooltip]");
+  if (!tip) return;
+  tip.style.left = "0px";
+  const rect = tip.getBoundingClientRect();
+  const pad = 8;
+  let shift = 0;
+  if (rect.right > window.innerWidth - pad) shift = window.innerWidth - pad - rect.right;
+  if (rect.left + shift < pad) shift = pad - rect.left;
+  tip.style.left = `${shift}px`;
+}
+
+function Hint({ label, show = true, children }: { label: string; show?: boolean; children: React.ReactNode }) {
+  return (
+    <span className="hint" onMouseEnter={(e) => placeTip(e.currentTarget)} onFocus={(e) => placeTip(e.currentTarget)}>
+      {children}
+      {show && <span role="tooltip">{label}</span>}
+    </span>
+  );
+}
+
 function IconButton({ title, active, onClick, children }: {
   title: string;
   active: boolean;
@@ -8,25 +29,26 @@ function IconButton({ title, active, onClick, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      aria-pressed={active}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      style={{
-        width: "1.75rem", height: "1.75rem",
-        border: active ? "1px solid var(--color-accent)" : "1px solid var(--color-line)",
-        borderRadius: "0.25rem",
-        background: active ? "rgba(192,133,82,0.12)" : "transparent",
-        color: active ? "var(--color-accent)" : "var(--color-muted)",
-        cursor: "pointer", padding: 0,
-        display: "flex", alignItems: "center", justifyContent: "center",
-      }}
-    >
-      {children}
-    </button>
+    <Hint label={title}>
+      <button
+        type="button"
+        aria-label={title}
+        aria-pressed={active}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onClick}
+        style={{
+          width: "1.75rem", height: "1.75rem",
+          border: active ? "1px solid var(--color-accent)" : "1px solid var(--color-line)",
+          borderRadius: "0.25rem",
+          background: active ? "rgba(192,133,82,0.12)" : "transparent",
+          color: active ? "var(--color-accent)" : "var(--color-muted)",
+          cursor: "pointer", padding: 0,
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }
 
@@ -76,35 +98,22 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
   const textFit: TextFit = s.sheet.formats[s.selectedCell]?.textFit ?? "clip";
   return (
     <div
+      className="format-bar"
       style={{
         display: "flex", alignItems: "center", gap: "0.25rem",
         padding: "0.25rem 0.75rem",
         borderBottom: "1px solid var(--color-line)",
         background: "var(--color-panel)", flexShrink: 0, flexWrap: "wrap",
+        position: "relative", zIndex: 20,
       }}
     >
       {[
-        { label: "B", title: "Bold (Ctrl+B)", active: s.sheet.formats[s.selectedCell]?.bold, action: s.toggleBold, style: { fontWeight: 800 } as React.CSSProperties },
-        { label: "I", title: "Italic (Ctrl+I)", active: s.sheet.formats[s.selectedCell]?.italic, action: s.toggleItalic, style: { fontStyle: "italic" } as React.CSSProperties },
+        { label: "B", title: "Bold (Ctrl+B)", active: !!s.sheet.formats[s.selectedCell]?.bold, action: s.toggleBold, style: { fontWeight: 800 } as React.CSSProperties },
+        { label: "I", title: "Italic (Ctrl+I)", active: !!s.sheet.formats[s.selectedCell]?.italic, action: s.toggleItalic, style: { fontStyle: "italic" } as React.CSSProperties },
       ].map(({ label, title, active, action, style }) => (
-        <button
-          key={label}
-          title={title}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={action}
-          style={{
-            width: "1.75rem", height: "1.75rem",
-            border: active ? "1px solid var(--color-accent)" : "1px solid var(--color-line)",
-            borderRadius: "0.25rem",
-            background: active ? "rgba(192,133,82,0.12)" : "transparent",
-            color: active ? "var(--color-accent)" : "var(--color-muted)",
-            cursor: "pointer", fontSize: "0.8125rem",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            ...style,
-          }}
-        >
-          {label}
-        </button>
+        <IconButton key={label} title={title} active={active} onClick={action}>
+          <span style={style}>{label}</span>
+        </IconButton>
       ))}
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
       <IconButton title="Align left" active={align === "left"} onClick={() => s.applyFormat({ align: align === "left" ? undefined : "left" })}>
@@ -117,20 +126,21 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
         <Bars widths={[12, 7, 9]} anchor="right" />
       </IconButton>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
-      <IconButton title="Clip text" active={textFit === "clip"} onClick={() => s.applyFormat({ textFit: undefined })}>
+      <IconButton title="Clip text to the cell" active={textFit === "clip"} onClick={() => s.applyFormat({ textFit: undefined })}>
         <ClipIcon />
       </IconButton>
       <IconButton title="Overlap empty cells" active={textFit === "overflow"} onClick={() => s.applyFormat({ textFit: textFit === "overflow" ? undefined : "overflow" })}>
         <OverlapIcon />
       </IconButton>
-      <IconButton title="Wrap text" active={textFit === "wrap"} onClick={() => s.applyFormat({ textFit: textFit === "wrap" ? undefined : "wrap" })}>
+      <IconButton title="Wrap onto extra lines" active={textFit === "wrap"} onClick={() => s.applyFormat({ textFit: textFit === "wrap" ? undefined : "wrap" })}>
         <WrapIcon />
       </IconButton>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
       {/* Background color */}
       <div style={{ position: "relative" }}>
+        <Hint label="Background color" show={s.colorPicker?.type !== "bg"}>
         <button
-          title="Background color"
+          aria-label="Background color"
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -146,11 +156,13 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
         >
           <span style={{ display: "block", width: 12, height: 12, borderRadius: 2, background: s.sheet.formats[s.selectedCell]?.bg || "var(--color-line)" }} />
         </button>
+        </Hint>
       </div>
       {/* Text color */}
       <div style={{ position: "relative" }}>
+        <Hint label="Text color" show={s.colorPicker?.type !== "color"}>
         <button
-          title="Text color"
+          aria-label="Text color"
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -167,11 +179,13 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
         >
           A
         </button>
+        </Hint>
       </div>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
       {/* Number format dropdown */}
+      <Hint label="Number format">
       <select
-        title="Number format"
+        aria-label="Number format"
         value={s.sheet.formats[s.selectedCell]?.numFmt ?? ""}
         onChange={(e) => {
           const v = e.target.value;
@@ -188,9 +202,11 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
         <option value="percent">% Percent</option>
         <option value="decimal2">0.00 Decimal</option>
       </select>
+      </Hint>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
+      <Hint label="Conditional formatting">
       <button
-        title="Conditional formatting"
+        aria-label="Conditional formatting"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => s.setCondFormatDialog(true)}
         style={{
@@ -204,9 +220,11 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
       >
         ▦ Rules{(s.sheet.conditionalRules?.length ?? 0) > 0 ? ` (${s.sheet.conditionalRules!.length})` : ""}
       </button>
+      </Hint>
       <span style={{ width: 1, height: "1rem", background: "var(--color-line)", margin: "0 0.25rem" }} />
+      <Hint label="Keyboard shortcuts (Ctrl+/)">
       <button
-        title="Keyboard shortcuts (Ctrl+/)"
+        aria-label="Keyboard shortcuts (Ctrl+/)"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => s.setShowHelp((p) => !p)}
         style={{
@@ -219,6 +237,7 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
       >
         ?
       </button>
+      </Hint>
     </div>
   );
 }

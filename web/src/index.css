@@ -54,3 +54,38 @@ textarea, input {
 }
 
 h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
+
+/* Formatting toolbar. The bar sits above the grid, so tips can hang over the first row. */
+.hint {
+  position: relative;
+  display: inline-flex;
+}
+.hint > [role="tooltip"] {
+  position: absolute;
+  top: calc(100% + 6px);
+  /* Grow to the right of the control. A centered tip on the first button
+     runs off the left edge of the window. */
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.25rem;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.hint:hover > [role="tooltip"],
+.hint:focus-within > [role="tooltip"] {
+  opacity: 1;
+  transition: opacity 0.08s linear 0.3s;
+}
+/* A focused control keeps its tip up. Hide that tip while the pointer is on another control. */
+.format-bar:has(.hint:hover) .hint:not(:hover) > [role="tooltip"] {
+  opacity: 0;
+  transition: none;
+}
