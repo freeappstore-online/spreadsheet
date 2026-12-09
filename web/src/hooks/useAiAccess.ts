@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { exposeTools, type AppTool, type BridgeStatus, type ToolBridge } from "@freeappstore/sdk/bridge";
-import type { RuntimeSession, RuntimeStatus, RuntimeToolDefinition } from "@freeappstore/sdk";
+import { RUNTIME_LIMITS, type RuntimeSession, type RuntimeStatus, type RuntimeTool, type RuntimeToolDefinition } from "@freeappstore/sdk";
 import type { SpreadsheetState } from "./useSpreadsheet";
 import { MAX_CELLS } from "../lib/ai-tools";
 import { fas } from "../lib/fas";
@@ -118,6 +118,29 @@ export function sheetTools(ai: SpreadsheetState["ai"]): SheetTool[] {
   ];
 }
 
+/** Room for the relay's envelope around the result */
+const REMOTE_RESULT_BYTES = RUNTIME_LIMITS.maxResultBytes - 512;
+
+/** The sheet tools for a remote assistant. The relay passes on a thrown error only as "tool_failed", so the
+ *  tools' instructions come back as an { error } result instead, as does a result too large to carry. */
+export function remoteSheetTools(ai: SpreadsheetState["ai"]): RuntimeTool[] {
+  return sheetTools(ai).map((t) => ({
+    ...t,
+    handler: async (args, { signal }) => {
+      if (signal.aborted) return { error: "Stopped before it ran." };
+      try {
+        const result = await t.handler(args);
+        if (new TextEncoder().encode(JSON.stringify(result ?? null)).length > REMOTE_RESULT_BYTES) {
+          return { error: "The result is larger than a remote connection carries (about 12 KB). Read a smaller range, a few hundred cells at a time." };
+        }
+        return result;
+      } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) };
+      }
+    },
+  }));
+}
+
 function loadAllowed(): boolean {
   try { return localStorage.getItem(STORAGE_KEY) === "1"; } catch { return false; }
 }
@@ -165,7 +188,7 @@ export function useAiAccess(ai: SpreadsheetState["ai"]) {
     try {
       const session = fas.runtime.expose({
         label: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "My phone" : "My browser",
-        tools: sheetTools(ai),
+        tools: remoteSheetTools(ai),
         onStatus: (s) => {
           if (sessionRef.current !== session) return;
           setRemote(s);
