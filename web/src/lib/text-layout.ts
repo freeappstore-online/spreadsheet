@@ -12,16 +12,16 @@ const FONT_PX = 13;
 let measureCtx: CanvasRenderingContext2D | null = null;
 
 /** Width of `text` in the grid's cell font. Uses a canvas in the browser. */
-export function measureText(text: string, bold: boolean, italic: boolean): number {
+export function measureText(text: string, bold: boolean, italic: boolean, scale = 1): number {
   if (text.length === 0) return 0;
   if (typeof document !== "undefined") {
     if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
     if (measureCtx) {
-      measureCtx.font = `${italic ? "italic " : ""}${bold ? "700 " : "400 "}${FONT_PX}px Manrope, system-ui, sans-serif`;
+      measureCtx.font = `${italic ? "italic " : ""}${bold ? "700 " : "400 "}${FONT_PX * scale}px Manrope, system-ui, sans-serif`;
       return Math.ceil(measureCtx.measureText(text).width);
     }
   }
-  return Math.ceil(text.length * (bold ? 7.8 : 7.2));
+  return Math.ceil(text.length * (bold ? 7.8 : 7.2) * scale);
 }
 
 /**
@@ -74,11 +74,11 @@ function linesInParagraph(para: string, maxWidth: number, measure: (line: string
 }
 
 /** Row height that fits wrapped `text`, never shorter than `minHeight`. */
-export function wrappedRowHeight(text: string, colWidth: number, measure: (line: string) => number, minHeight: number): number {
+export function wrappedRowHeight(text: string, colWidth: number, measure: (line: string) => number, minHeight: number, lineHeight = TEXT_LINE_PX): number {
   const lines = wrappedLineCount(text, Math.max(1, colWidth - TEXT_PAD_X * 2), measure);
   if (lines <= 1) return minHeight;
   // +4 keeps the last line off the cell border when the real font is a hair wider than the measure.
-  return Math.max(minHeight, lines * TEXT_LINE_PX + TEXT_PAD_Y * 2 + 4);
+  return Math.max(minHeight, lines * lineHeight + TEXT_PAD_Y * 2 + 4);
 }
 
 /** Tallest wrapped cell in each row. Rows with no wrapped text are absent. */
@@ -89,6 +89,7 @@ export function autoWrapRowHeights(args: {
   colWidth: (col: number) => number;
   measure: (text: string, bold: boolean, italic: boolean) => number;
   minHeight: number;
+  lineHeight?: number;
 }): Record<number, number> {
   const heights: Record<number, number> = {};
   for (const [id, fmt] of Object.entries(args.formats)) {
@@ -102,6 +103,7 @@ export function autoWrapRowHeights(args: {
       args.colWidth(pos.col),
       (line) => args.measure(line, !!fmt.bold, !!fmt.italic),
       args.minHeight,
+      args.lineHeight,
     );
     if (h > (heights[pos.row] ?? 0)) heights[pos.row] = h;
   }

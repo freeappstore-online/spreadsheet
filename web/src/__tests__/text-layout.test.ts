@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { autoWrapRowHeights, spillBox, wrappedLineCount, wrappedRowHeight } from "../lib/text-layout";
+import { autoWrapRowHeights, measureText, spillBox, wrappedLineCount, wrappedRowHeight } from "../lib/text-layout";
 
 const px = (s: string) => s.length * 10;
 
@@ -28,6 +28,16 @@ describe("wrappedRowHeight", () => {
 
   it("grows for a second line", () => {
     expect(wrappedRowHeight("hello world", 50, px, 28)).toBeGreaterThan(28);
+  });
+
+  it("fits the larger line boxes from the text-size preference", () => {
+    expect(wrappedRowHeight("hello world", 60, px, 49, 31.5)).toBe(75);
+  });
+});
+
+describe("measureText", () => {
+  it("scales text widths for the saved appearance preference", () => {
+    expect(measureText("abcdefghij", false, false, 1.75)).toBe(126);
   });
 });
 

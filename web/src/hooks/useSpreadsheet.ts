@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect } from "react";
 import type { CellFormat, ConditionalRule, Sheet, WorkbookData, PointMode } from "../types";
-import { DEFAULT_COLS, DEFAULT_ROWS, MAX_UNDO, COL_WIDTH, ROW_HEIGHT, HEADER_WIDTH } from "../constants";
+import { DEFAULT_COLS, DEFAULT_ROWS, MAX_UNDO, COL_WIDTH, ROW_HEIGHT as BASE_ROW_HEIGHT, HEADER_WIDTH } from "../constants";
 import { cellId, parseCellRef, clamp, expandRange } from "../lib/cell-refs";
 import { computeDisplay } from "../lib/formula-engine";
 import { parseCsvLine } from "../lib/csv";
@@ -8,10 +8,11 @@ import { buildClip, clipHtml, pasteInto, readPaste, type CellClip } from "../lib
 import { isRefPosition, buildRefString, splice } from "../lib/point-mode";
 import { makeSheet, loadWorkbook, saveWorkbook } from "../lib/persistence";
 import { rowAt, rowOffsets, setSize, shiftSizes } from "../lib/sizes";
-import { autoWrapRowHeights, measureText } from "../lib/text-layout";
+import { autoWrapRowHeights, measureText, TEXT_LINE_PX } from "../lib/text-layout";
 import { checkSheetName, clearCells, findSheetIndex, readRange, rectToA1, usedRange, writeCells } from "../lib/ai-tools";
 
-export function useSpreadsheet() {
+export function useSpreadsheet(textScale = 1) {
+  const ROW_HEIGHT = Math.ceil(BASE_ROW_HEIGHT * textScale);
   const [workbook, setWorkbook] = useState<WorkbookData>(loadWorkbook);
   const sheet = workbook.sheets[workbook.activeSheet]!;
   const setSheet = useCallback((updater: Sheet | ((prev: Sheet) => Sheet)) => {
@@ -42,6 +43,7 @@ export function useSpreadsheet() {
 
   const editInputRef = useRef<HTMLInputElement>(null);
   const formulaBarRef = useRef<HTMLInputElement>(null);
+  const formulaBarDirtyRef = useRef(false);
   const gridRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const pendingCursorPos = useRef<number | null>(null);
@@ -227,6 +229,20 @@ export function useSpreadsheet() {
     setPointMode(null);
     setEditValue("");
   }, []);
+
+  /** Finish either cell or formula-bar typing before leaving the workbook. */
+  const finishEditing = useCallback(() => {
+    if (editingCell) commitEdit();
+    else if (formulaBarDirtyRef.current) {
+      formulaBarDirtyRef.current = false;
+      writeCell(selectedCell, formulaBarValue);
+    }
+    setFormulaBarFocused(false);
+    setColorPicker(null);
+    setContextMenu(null);
+    setShowHelp(false);
+    setCondFormatDialog(false);
+  }, [editingCell, commitEdit, formulaBarValue, selectedCell, writeCell]);
 
   const focusGrid = useCallback(() => {
     requestAnimationFrame(() => gridRef.current?.focus());
@@ -479,6 +495,7 @@ export function useSpreadsheet() {
 
   const handleFormulaBarKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
+      formulaBarDirtyRef.current = false;
       e.preventDefault();
       if (editingCell) {
         commitEdit();
@@ -494,6 +511,7 @@ export function useSpreadsheet() {
       formulaBarRef.current?.blur();
       gridRef.current?.focus();
     } else if (e.key === "Escape") {
+      formulaBarDirtyRef.current = false;
       setFormulaBarValue(sheet.cells[selectedCell] ?? "");
       if (editingCell) cancelEdit();
       formulaBarRef.current?.blur();
@@ -1059,21 +1077,22 @@ export function useSpreadsheet() {
       textOf: (id) => formatDisplay(displayValues[id] ?? "", sheet.formats[id]?.numFmt),
       posOf: parseCellRef,
       colWidth: (c) => sheet.colWidths?.[c] ?? COL_WIDTH,
-      measure: measureText,
+      measure: (text, bold, italic) => measureText(text, bold, italic, textScale),
       minHeight: ROW_HEIGHT,
+      lineHeight: TEXT_LINE_PX * textScale,
     }),
-    [sheet.formats, sheet.colWidths, displayValues, formatDisplay, fontTick],
+    [sheet.formats, sheet.colWidths, displayValues, formatDisplay, fontTick, textScale, ROW_HEIGHT],
   );
   const rowHeights = useMemo(
     () => ({ ...autoRowHeights, ...sheet.rowHeights }),
     [autoRowHeights, sheet.rowHeights],
   );
-  const getRowHeight = useCallback((r: number) => rowHeights[r] ?? ROW_HEIGHT, [rowHeights]);
-  const offsets = useMemo(() => rowOffsets(rowHeights, sheet.rowCount, ROW_HEIGHT), [rowHeights, sheet.rowCount]);
+  const getRowHeight = useCallback((r: number) => rowHeights[r] ?? ROW_HEIGHT, [rowHeights, ROW_HEIGHT]);
+  const offsets = useMemo(() => rowOffsets(rowHeights, sheet.rowCount, ROW_HEIGHT), [rowHeights, sheet.rowCount, ROW_HEIGHT]);
   /** Top of row `r` inside the grid, below the column header. */
-  const rowTop = useCallback((r: number) => ROW_HEIGHT + offsets[r]!, [offsets]);
+  const rowTop = useCallback((r: number) => ROW_HEIGHT + offsets[r]!, [offsets, ROW_HEIGHT]);
   /** The row at grid position `y` (including the column header). */
-  const rowAtY = useCallback((y: number) => rowAt(offsets, y - ROW_HEIGHT), [offsets]);
+  const rowAtY = useCallback((y: number) => rowAt(offsets, y - ROW_HEIGHT), [offsets, ROW_HEIGHT]);
   const totalHeight = ROW_HEIGHT + offsets[sheet.rowCount]!;
 
   const startResize = useCallback((axis: "col" | "row", index: number, e: React.MouseEvent) => {
@@ -1204,7 +1223,9 @@ export function useSpreadsheet() {
     const el = gridRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) setGridHeight(entry.contentRect.height);
+      for (const entry of entries) {
+        if (entry.contentRect.height > 0) setGridHeight(entry.contentRect.height);
+      }
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -1226,6 +1247,7 @@ export function useSpreadsheet() {
 
   const handleFormulaBarChange = useCallback((value: string) => {
     setFormulaBarValue(value);
+    formulaBarDirtyRef.current = !editingCell;
     if (editingCell) {
       setEditValue(value);
       setPointMode(null);
@@ -1237,8 +1259,12 @@ export function useSpreadsheet() {
   }, []);
 
   const handleFormulaBarBlur = useCallback(() => {
+    if (formulaBarDirtyRef.current) {
+      formulaBarDirtyRef.current = false;
+      writeCell(selectedCell, formulaBarValue);
+    }
     setFormulaBarFocused(false);
-  }, []);
+  }, [selectedCell, formulaBarValue, writeCell]);
 
   // ── Edit input change handler ──────────────────────────────────────
 
@@ -1376,6 +1402,7 @@ export function useSpreadsheet() {
     endRow,
     editingRow,
     ROW_HEIGHT,
+    textScale,
     COL_WIDTH,
     HEADER_WIDTH,
 
@@ -1394,6 +1421,7 @@ export function useSpreadsheet() {
     handleFormulaBarBlur,
     handleEditInputChange,
     startEditing,
+    finishEditing,
     select,
     getColWidth,
     getRowHeight,

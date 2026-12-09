@@ -1,8 +1,13 @@
+import { useAuth } from "@freeappstore/sdk/hooks";
+import { Avatar, canFollowLink } from "@freeappstore/sdk/ui";
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
 import type { useAiAccess } from "../hooks/useAiAccess";
 import { AiAccess } from "./AiAccess";
+import { fas } from "../lib/fas";
 
-export function TopBar({ s, aiAccess }: { s: SpreadsheetState; aiAccess: ReturnType<typeof useAiAccess> }) {
+export function TopBar({ s, aiAccess, location, onNavigate }: { s: SpreadsheetState; aiAccess: ReturnType<typeof useAiAccess>; location: string; onNavigate: (href: string) => void }) {
+  const { user } = useAuth(fas);
+  const settingsHref = `/settings?returnTo=${encodeURIComponent(location)}`;
   return (
     <div
       style={{
@@ -52,6 +57,13 @@ export function TopBar({ s, aiAccess }: { s: SpreadsheetState; aiAccess: ReturnT
         style={{ color: "var(--color-muted)", textDecoration: "none", fontSize: "0.75rem", whiteSpace: "nowrap" }}
       >
         FreeAppStore
+      </a>
+      <a href={settingsHref} className="profile-avatar" aria-label="Settings and profile" title="Settings and profile" onClick={(event) => {
+        if (!canFollowLink(event, settingsHref)) return;
+        event.preventDefault();
+        onNavigate(settingsHref);
+      }}>
+        <Avatar user={user} size={28} />
       </a>
     </div>
   );

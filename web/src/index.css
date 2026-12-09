@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../node_modules/@freeappstore/sdk/dist";
 
 @theme {
   --font-body: "Manrope", system-ui, sans-serif;
@@ -13,12 +14,20 @@
   --color-line: #e8e5e0;
   --color-panel: #f5f3f0;
   --color-zebra: rgba(0,0,0,0.02);
+  --color-ink-strong: var(--color-ink);
+  --color-popover: var(--color-paper);
+  --color-accent-soft: #f4e8dd;
+  --color-danger: #b9362f;
+  --color-success: #318448;
+  --color-warning: #a66e12;
+  --radius: 0.75rem;
+  --radius-sm: 0.5rem;
   --radius-card: 1.25rem;
   --radius-btn: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="dark"] {
+    color-scheme: dark;
     --color-paper: #0f0f0e;
     --paper: #0f0f0e;
     --color-ink: #f2f0ed;
@@ -27,7 +36,8 @@
     --color-line: #2a2825;
     --color-panel: #1a1918;
     --color-zebra: rgba(255,255,255,0.02);
-  }
+    --color-accent-soft: #34271e;
+    --color-danger: #f2766e;
 }
 
 * { box-sizing: border-box; }
@@ -54,6 +64,30 @@ textarea, input {
 }
 
 h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
+
+.app-frame { display: flex; flex-direction: column; height: 100dvh; }
+.workbook-screen { flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.profile-avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+  color: var(--color-ink); text-decoration: none;
+  border: 1px solid var(--color-line);
+}
+.profile-avatar:focus-visible, .settings-close:focus-visible {
+  outline: 2px solid var(--color-accent); outline-offset: 3px;
+}
+.settings-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 0.5rem 1rem; padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-line); background: var(--color-panel);
+  flex-shrink: 0;
+}
+.wordmark { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.125rem; }
+.settings-close { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-ink); font-size: 0.875rem; }
+.settings-screen { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.settings-section { padding: 1.25rem; margin-bottom: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); }
+.settings-section h2 { margin: 0 0 0.75rem; font-family: inherit; font-weight: 700; font-size: 0.9rem; }
+.settings-section p { margin: 0 0 1rem; color: var(--color-muted); font-size: 0.85rem; }
 
 /* Formatting toolbar. The bar sits above the grid, so tips can hang over the first row. */
 .hint {

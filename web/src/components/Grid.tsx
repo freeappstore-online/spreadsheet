@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { colLabel, cellId, parseCellRef } from "../lib/cell-refs";
-import { measureText, spillBox, TEXT_LINE_PX, TEXT_PAD_Y, type SpillBox } from "../lib/text-layout";
+import { measureText, spillBox, TEXT_PAD_Y, type SpillBox } from "../lib/text-layout";
 import type { CellFormat, TextFit } from "../types";
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
 
@@ -26,7 +26,7 @@ function cellLabel(
         col,
         colCount: s.sheet.colCount,
         cellWidth: colWidth,
-        textWidth: measureText(text, bold, italic),
+        textWidth: measureText(text, bold, italic, s.textScale),
         colWidth: s.getColWidth,
         isEmpty: (c) => (s.displayValues[cellId(c, row)] ?? "") === "",
       })
@@ -56,7 +56,7 @@ function CellText({
         padding: `${TEXT_PAD_Y}px 4px`,
         height: "100%",
         fontSize: "0.8125rem",
-        lineHeight: `${TEXT_LINE_PX}px`,
+        lineHeight: "1.125rem",
         whiteSpace: "pre-wrap",
         overflowWrap: "break-word",
         overflow: "hidden",
