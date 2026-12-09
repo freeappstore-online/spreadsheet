@@ -10,7 +10,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@freeappstore/sdk": "^0.21.8",
+    "@freeappstore/sdk": "^0.22.8",
     "react": "^19",
     "react-dom": "^19"
   },
