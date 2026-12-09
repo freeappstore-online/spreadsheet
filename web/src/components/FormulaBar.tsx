@@ -28,6 +28,7 @@ export function FormulaBar({ s }: { s: SpreadsheetState }) {
         placeholder="Enter a value or formula (e.g. =SUM(A1:A10))"
         style={{
           flex: 1,
+          minWidth: 0,
           border: "none",
           outline: "none",
           background: "transparent",

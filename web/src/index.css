@@ -67,6 +67,41 @@ h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
 
 .app-frame { display: flex; flex-direction: column; height: 100dvh; }
 .workbook-screen { flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.app-navbar {
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 8px;
+  padding: 6px 8px; min-width: 0; flex-shrink: 0;
+  border-bottom: 1px solid var(--color-line); background: var(--color-panel);
+  position: relative; z-index: 30;
+}
+.navbar-wordmark {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 18px;
+}
+.navbar-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; flex-shrink: 0; }
+.navbar-icon {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 44px; width: 44px; height: 44px; padding: 0;
+  border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--color-muted); cursor: pointer; text-decoration: none;
+}
+.navbar-icon:hover { background: var(--color-paper); color: var(--color-ink); border-color: var(--color-line); }
+.navbar-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.navbar-icon[aria-expanded="true"] { color: var(--color-accent); background: var(--color-accent-soft); }
+.navbar-ai { display: flex; }
+.navbar-ai-dot { position: absolute; top: 8px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-muted); box-shadow: 0 0 0 2px var(--color-panel); }
+.navbar-ai-dot[data-status="enabled"] { background: var(--color-warning); }
+.navbar-ai-dot[data-status="connected"] { background: var(--color-success); }
+.ai-popover {
+  position: absolute; top: calc(100% + 4px); right: 8px;
+  width: min(360px, calc(100% - 16px)); max-height: calc(100dvh - 76px); overflow: auto;
+  padding: 16px; background: var(--color-paper); color: var(--color-ink);
+  border: 1px solid var(--color-line); border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 16%); overflow-wrap: anywhere;
+}
+.ai-popover-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.ai-popover-heading h2 { margin: 0; font-family: inherit; font-size: 1rem; font-weight: 700; }
+.ai-popover span { white-space: normal !important; }
+.ai-popover input[role="switch"] { flex-shrink: 0; }
 .profile-avatar {
   display: inline-flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
@@ -77,12 +112,12 @@ h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
   outline: 2px solid var(--color-accent); outline-offset: 3px;
 }
 .settings-header {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  gap: 0.5rem 1rem; padding: 0.5rem 0.75rem;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap;
+  gap: 8px; padding: 6px 8px;
   border-bottom: 1px solid var(--color-line); background: var(--color-panel);
   flex-shrink: 0;
 }
-.wordmark { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 1.125rem; }
+.wordmark { font-family: "Fraunces", Georgia, serif; font-weight: 700; font-size: 18px; }
 .settings-close { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-ink); font-size: 0.875rem; }
 .settings-screen { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 .settings-section { padding: 1.25rem; margin-bottom: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius); background: var(--color-panel); }
@@ -95,12 +130,12 @@ h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
   display: inline-flex;
 }
 .hint > [role="tooltip"] {
-  position: absolute;
-  top: calc(100% + 6px);
+  position: fixed;
+  top: 0;
   /* Grow to the right of the control. A centered tip on the first button
      runs off the left edge of the window. */
   left: 0;
-  z-index: 2;
+  z-index: 80;
   pointer-events: none;
   opacity: 0;
   background: var(--color-ink);
@@ -113,6 +148,7 @@ h1, h2, h3 { font-family: "Fraunces", Georgia, serif; }
   white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
+.format-bar > * { flex-shrink: 0; }
 .hint:hover > [role="tooltip"],
 .hint:focus-within > [role="tooltip"] {
   opacity: 1;

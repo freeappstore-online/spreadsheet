@@ -62,11 +62,11 @@ export function App() {
         <>
           <header className="settings-header">
             <span className="wordmark">spreadsheet</span>
-            <a href={closeHref} className="settings-close" aria-label="Close settings" onClick={(event) => {
+            <a href={closeHref} className="navbar-icon" aria-label="Back to spreadsheet" title="Back to spreadsheet" onClick={(event) => {
               if (!canFollowLink(event, closeHref)) return;
               event.preventDefault();
               navigate(closeHref);
-            }}>← Back to spreadsheet</a>
+            }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h15" /></svg></a>
           </header>
           <main ref={settingsRef} className="settings-screen" tabIndex={-1}>
             <ProfilePage app={fas} appName="Spreadsheet" signIn about="A spreadsheet with multiple sheets, formulas, formatting, and CSV import and export. Your workbook stays in this browser; sign-in enables remote AI access.">

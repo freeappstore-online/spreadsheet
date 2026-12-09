@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@freeappstore/sdk/hooks";
 import { Avatar, canFollowLink } from "@freeappstore/sdk/ui";
 import type { SpreadsheetState } from "../hooks/useSpreadsheet";
@@ -5,66 +6,98 @@ import type { useAiAccess } from "../hooks/useAiAccess";
 import { AiAccess } from "./AiAccess";
 import { fas } from "../lib/fas";
 
+function ActionIcon({ kind }: { kind: "import" | "export" | "clear" | "ai" }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {kind === "import" || kind === "export" ? <>
+        <path d="M4 15v5h16v-5" />
+        {kind === "import" ? <path d="M12 3v12m-4-4 4 4 4-4" /> : <path d="M12 15V3m-4 4 4-4 4 4" />}
+      </> : kind === "clear" ? <>
+        <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+      </> : <>
+        <path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
+        <path d="M20 2v4m-2-2h4" />
+      </>}
+    </svg>
+  );
+}
+
 export function TopBar({ s, aiAccess, location, onNavigate }: { s: SpreadsheetState; aiAccess: ReturnType<typeof useAiAccess>; location: string; onNavigate: (href: string) => void }) {
   const { user } = useAuth(fas);
   const settingsHref = `/settings?returnTo=${encodeURIComponent(location)}`;
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiRootRef = useRef<HTMLDivElement>(null);
+  const aiButtonRef = useRef<HTMLButtonElement>(null);
+  const aiPanelRef = useRef<HTMLDivElement>(null);
+  const remoteLive = aiAccess.remote === "open" || aiAccess.remote === "connecting";
+  const aiConnected = aiAccess.allowed && (aiAccess.status === "connected" || aiAccess.remote === "open");
+  const aiStatus = aiConnected ? "Connected" : aiAccess.allowed ? (remoteLive ? "Connecting" : "Enabled") : "Off";
+
+  const closeAi = () => {
+    setAiOpen(false);
+    aiButtonRef.current?.focus();
+  };
+
+  useEffect(() => { setAiOpen(false); }, [location]);
+  useEffect(() => {
+    if (!aiOpen) return;
+    aiPanelRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !aiRootRef.current?.contains(event.target)) setAiOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setAiOpen(false);
+      aiButtonRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [aiOpen]);
+
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: "0.5rem 0.75rem",
-        padding: "0.5rem 0.75rem",
-        borderBottom: "1px solid var(--color-line)",
-        background: "var(--color-panel)",
-        flexShrink: 0,
-      }}
-    >
-      <span style={{ fontFamily: "'Fraunces', Georgia, serif", fontWeight: 700, fontSize: "1.125rem", whiteSpace: "nowrap" }}>
-        spreadsheet
-      </span>
-      <AiAccess {...aiAccess} />
-      <div style={{ flex: 1 }} />
-      {[
-        { label: "Import CSV", action: s.importCsv },
-        { label: "Export CSV", action: s.exportCsv },
-        { label: "Clear all", action: s.clearAll },
-      ].map(({ label, action }) => (
-        <button
-          key={label}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={action}
-          style={{
-            border: "1px solid var(--color-line)",
-            borderRadius: "var(--radius-btn)",
-            background: "transparent",
-            color: "var(--color-muted)",
-            padding: "0.25rem 0.75rem",
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-          }}
-        >
-          {label}
-        </button>
-      ))}
-      <a
-        href="https://freeappstore.online"
-        target="_blank"
-        rel="noopener noreferrer"
-        style={{ color: "var(--color-muted)", textDecoration: "none", fontSize: "0.75rem", whiteSpace: "nowrap" }}
-      >
-        FreeAppStore
-      </a>
-      <a href={settingsHref} className="profile-avatar" aria-label="Settings and profile" title="Settings and profile" onClick={(event) => {
-        if (!canFollowLink(event, settingsHref)) return;
-        event.preventDefault();
-        onNavigate(settingsHref);
-      }}>
-        <Avatar user={user} size={28} />
-      </a>
-    </div>
+    <header className="app-navbar" aria-label="Spreadsheet">
+      <span className="navbar-wordmark" title="Spreadsheet">spreadsheet</span>
+      <nav className="navbar-actions" aria-label="Workbook actions">
+        {([
+          { label: "Import CSV", kind: "import", action: s.importCsv },
+          { label: "Export CSV", kind: "export", action: s.exportCsv },
+          { label: "Clear all", kind: "clear", action: s.clearAll },
+        ] as const).map(({ label, kind, action }) => (
+          <button key={kind} type="button" className="navbar-icon" aria-label={label} title={label} onMouseDown={(event) => event.preventDefault()} onClick={action}>
+            <ActionIcon kind={kind} />
+          </button>
+        ))}
+        <div ref={aiRootRef} className="navbar-ai">
+          <button ref={aiButtonRef} type="button" className="navbar-icon" aria-label={`AI access: ${aiStatus}`} title={`AI access: ${aiStatus}`} aria-haspopup="dialog" aria-expanded={aiOpen} aria-controls={aiOpen ? "navbar-ai-panel" : undefined} onClick={() => {
+            if (!aiOpen) s.finishEditing();
+            setAiOpen((open) => !open);
+          }}>
+            <ActionIcon kind="ai" />
+            <span className="navbar-ai-dot" data-status={aiConnected ? "connected" : aiAccess.allowed ? "enabled" : "off"} aria-hidden="true" />
+          </button>
+          {aiOpen && <div ref={aiPanelRef} id="navbar-ai-panel" className="ai-popover" role="dialog" aria-labelledby="navbar-ai-title">
+            <div className="ai-popover-heading">
+              <h2 id="navbar-ai-title">AI access</h2>
+              <button type="button" className="navbar-icon" aria-label="Close AI access" title="Close AI access" onClick={closeAi}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+              </button>
+            </div>
+            <AiAccess {...aiAccess} />
+          </div>}
+        </div>
+        <a href={settingsHref} className="navbar-icon profile-avatar" aria-label="Settings and profile" title="Settings and profile" onClick={(event) => {
+          if (!canFollowLink(event, settingsHref)) return;
+          event.preventDefault();
+          onNavigate(settingsHref);
+        }}>
+          <Avatar user={user} size={28} />
+        </a>
+      </nav>
+    </header>
   );
 }

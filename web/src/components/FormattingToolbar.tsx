@@ -4,13 +4,16 @@ import type { TextFit } from "../types";
 function placeTip(host: HTMLSpanElement) {
   const tip = host.querySelector<HTMLElement>("[role=tooltip]");
   if (!tip) return;
-  tip.style.left = "0px";
+  tip.style.visibility = "visible";
+  const anchor = host.getBoundingClientRect();
+  tip.style.left = `${anchor.left}px`;
+  tip.style.top = `${anchor.bottom + 6}px`;
   const rect = tip.getBoundingClientRect();
   const pad = 8;
   let shift = 0;
   if (rect.right > window.innerWidth - pad) shift = window.innerWidth - pad - rect.right;
   if (rect.left + shift < pad) shift = pad - rect.left;
-  tip.style.left = `${shift}px`;
+  tip.style.left = `${anchor.left + shift}px`;
 }
 
 function Hint({ label, show = true, children }: { label: string; show?: boolean; children: React.ReactNode }) {
@@ -99,11 +102,12 @@ export function FormattingToolbar({ s }: { s: SpreadsheetState }) {
   return (
     <div
       className="format-bar"
+      onScroll={(event) => event.currentTarget.querySelectorAll<HTMLElement>("[role=tooltip]").forEach((tip) => { tip.style.visibility = "hidden"; })}
       style={{
         display: "flex", alignItems: "center", gap: "0.25rem",
         padding: "0.25rem 0.75rem",
         borderBottom: "1px solid var(--color-line)",
-        background: "var(--color-panel)", flexShrink: 0, flexWrap: "wrap",
+        background: "var(--color-panel)", flexShrink: 0, flexWrap: "nowrap", overflowX: "auto",
         position: "relative", zIndex: 20,
       }}
     >
