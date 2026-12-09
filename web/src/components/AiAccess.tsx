@@ -2,6 +2,7 @@ import type { BridgeStatus } from "@freeappstore/sdk/bridge";
 import type { useAiAccess } from "../hooks/useAiAccess";
 
 const DESKTOP_URL = "https://freeappstore.online/download";
+const GUIDE_URL = "https://freeappstore.online/connect-ai";
 
 const STATUS: Record<BridgeStatus, { label: string; dot: string }> = {
   off: { label: "Off", dot: "var(--color-muted)" },
@@ -46,6 +47,15 @@ function RemoteAccess({ signedIn, remote, remoteError, connectRemote, stopRemote
           {signedIn ? (remote === "off" ? "Connect remote AI" : "Connect again") : "Sign in to connect remote AI"}
         </button>
       )}
+      <a
+        href={GUIDE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Once, add FreeAppStore (https://mcp.freeappstore.online/mcp) to your assistant and allow live app access. Then connect here and ask it to list your open FreeAppStore apps."
+        style={{ color: "var(--color-muted)" }}
+      >
+        How to connect
+      </a>
     </span>
   );
 }
