@@ -47,15 +47,6 @@ function RemoteAccess({ signedIn, remote, remoteError, connectRemote, stopRemote
           {signedIn ? (remote === "off" ? "Connect remote AI" : "Connect again") : "Sign in to connect remote AI"}
         </button>
       )}
-      <a
-        href={GUIDE_URL}
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Once, add FreeAppStore (https://mcp.freeappstore.online/mcp) to your assistant and allow live app access. Then connect here and ask it to list your open FreeAppStore apps."
-        style={{ color: "var(--color-muted)" }}
-      >
-        How to connect
-      </a>
     </span>
   );
 }
@@ -91,6 +82,15 @@ export function AiAccess(props: ReturnType<typeof useAiAccess>) {
         </a>
       )}
       {allowed && <RemoteAccess {...props} />}
+      <a
+        href={GUIDE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Once, add FreeAppStore (https://mcp.freeappstore.online/mcp) to your assistant and allow live app access. Then connect here and ask it to list your open FreeAppStore apps."
+        style={{ color: "var(--color-muted)" }}
+      >
+        How to connect
+      </a>
     </span>
   );
 }
